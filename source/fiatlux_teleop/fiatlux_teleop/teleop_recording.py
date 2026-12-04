@@ -33,6 +33,44 @@ from fiatlux_task.recording import TrajectoryRecorder, term_flag
 from fiatlux_task.viz import VideoRecorder, _draw_overlay
 
 
+def git_stamp(repo: str | None = None) -> dict:
+    """Which code produced a recording: short SHA, branch, and whether the tree was clean.
+
+    Takes outlive the session that made them, and "which version was this?" is unanswerable after
+    the fact unless it is written down at the time. The DIRTY flag matters as much as the SHA: a
+    take recorded from an edited or untracked working tree was not produced by any commit, and a
+    bare SHA would quietly claim otherwise -- so it is always reported in ``dirty`` and written
+    into each take's meta.json, even though ``stamp`` (which names directories) omits it.
+
+    Degrades to ``{"stamp": "nogit"}`` rather than raising -- a recording must never fail because
+    git is unavailable.
+    """
+    import subprocess
+
+    repo = repo or os.path.dirname(os.path.abspath(__file__))
+
+    def _git(*a: str) -> str:
+        try:
+            out = subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True, timeout=5)
+            return out.stdout.strip() if out.returncode == 0 else ""
+        except Exception:
+            return ""
+
+    sha = _git("rev-parse", "--short", "HEAD")
+    if not sha:
+        return {"commit": None, "branch": None, "dirty": None, "stamp": "nogit"}
+    dirty = bool(_git("status", "--porcelain"))
+    return {
+        "commit": sha,
+        "branch": _git("rev-parse", "--abbrev-ref", "HEAD") or None,
+        "dirty": dirty,
+        # The stamp is a FOLDER NAME, so it stays the bare SHA. The dirty flag is still recorded
+        # -- it rides in this dict and lands in every take's meta.json, where it is just as
+        # readable and does not make an already long directory name longer.
+        "stamp": sha,
+    }
+
+
 class StreamingVideoRecorder(VideoRecorder):
     """The benchmark's :class:`VideoRecorder` buffers every frame in RAM -- fine for its bounded
     clips, fatal for an open-ended teleop session (~2.7 MB/frame at 720p = GBs per minute).
