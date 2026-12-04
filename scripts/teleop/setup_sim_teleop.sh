@@ -98,6 +98,27 @@ fi
 GR00T_WBC_REPO="${GR00T_WBC_REPO:-https://github.com/haw-ai-i/GR00T-WholeBodyControl.git}"
 GR00T_WBC_REF="${GR00T_WBC_REF:-main}"   # branch/tag cloned when the .onnx are missing
 ONNX_FILES=(GR00T-WholeBodyControl-Balance.onnx GR00T-WholeBodyControl-Walk.onnx)
+# WHOLE-BODY teleop (scripts/teleop/fullbody/) runs a SECOND pair from the same checkout, in a
+# different folder: the GEAR-SONIC encoder/decoder. Optional -- sonic_teleop.py does not need it --
+# so it is reported, never fetched and never a failure. Without the report a whole-body session
+# dies at its first policy call with a green setup behind it.
+WBC_ONNX_FILES=(model_encoder.onnx model_decoder.onnx)
+_wbc_onnx_under(){ [ -n "${1:-}" ] && [ -f "$1/model_encoder.onnx" ] && [ -f "$1/model_decoder.onnx" ]; }
+if ! _wbc_onnx_under "${GEAR_SONIC_RELEASE_DIR:-}"; then
+    unset GEAR_SONIC_RELEASE_DIR
+    for _b in "${GR00T_WBC_DIR:-}" "$WORKSPACE/GR00T-WholeBodyControl" \
+              "$WORKSPACE/../GR00T-WholeBodyControl" "$HOME/GR00T-WholeBodyControl"; do
+        _wbc_onnx_under "$_b/gear_sonic_deploy/policy/release" \
+            && { GEAR_SONIC_RELEASE_DIR="$(cd "$_b/gear_sonic_deploy/policy/release" && pwd)"; break; }
+    done
+fi
+report_wbc_onnx(){
+    if _wbc_onnx_under "${GEAR_SONIC_RELEASE_DIR:-}"; then
+        ok "GEAR-SONIC whole-body ONNX present ($GEAR_SONIC_RELEASE_DIR)"
+    else
+        warn "GEAR-SONIC whole-body ONNX (${WBC_ONNX_FILES[*]}) not found -- sonic_teleop.py works, scripts/teleop/fullbody/ will not. See that folder's README; set GEAR_SONIC_RELEASE_DIR."
+    fi
+}
 
 c_g=$'\033[1;32m'; c_y=$'\033[1;33m'; c_r=$'\033[1;31m'; c_c=$'\033[1;36m'; c_0=$'\033[0m'
 ok(){ printf '%s[setup] OK:%s %s\n' "$c_g" "$c_0" "$*"; }
@@ -169,6 +190,7 @@ stage_assets(){
 }
 
 stage_sonic(){
+    report_wbc_onnx
     # SONIC_POLICY_DIR is UNSET when the search above found nothing -- which is exactly the case
     # this stage exists for, and `set -u` turns a bare reference into a crash instead of a clone.
     local missing=0
@@ -275,6 +297,7 @@ stage_verify(){
     fi
     check "G1 USD asset" test -f "$REPO/assets/unitree_g1/wholebody_inspire/g1_29dof_with_inspire_rev_1_0.usd"
     for f in "${ONNX_FILES[@]}"; do check "SONIC $f" test -f "${SONIC_POLICY_DIR:-}/$f"; done
+    report_wbc_onnx
     check "fiatlux_teleop package" test -f "$REPO/source/fiatlux_teleop/fiatlux_teleop/__init__.py"
     log "verify: VR tier"
     local vpy="$HOME/miniconda3/envs/vr_teleop/bin/python"; [ -x "$vpy" ] || vpy="${VR_VENV:-$HOME/venvs/vr_teleop}/bin/python"

@@ -46,6 +46,7 @@ The files, in the order data flows through them:
 | `wbc_teleop.py` | the live driver on a FIATLUX task scene |
 | `wbc_stage.py` | the same control path on a bare stage (ground, robot, optionally the ladder): the fast surface for tracker and policy tests, with capture, replay and measurement hooks |
 | `wbc_vr.sh`, `wbc_stage_vr.sh` | launchers for the two drivers: CloudXR runtime, body bridge, then the sim |
+| `gear_sonic_pico3pt.py`, `gear_sonic_zmq.py` | NVIDIA's other interface, 3-point (encoder mode 1): a port of their head-and-wrists extraction, and a subscriber for their own Pico server's ZMQ feed. Neither is wired into a driver -- in mode 1 a planner generates the legs |
 | `test_gear_sonic_contract.py` | pins the conventions that fail silently (joint order, 6D rotation layout, blocks read per mode); run it with `pytest` before changing the contract, clip or policy files |
 
 Two Python envs are involved: `isaacteleop` lives in the `vr_teleop` conda env, the simulator in
@@ -178,6 +179,12 @@ at roughly **11% of real time**. The tracker streams in wall clock while the sim
 time, so at 11% a live body delivers about six frames of motion per control step: a six-times-speed
 operator, and the robot goes down in about four seconds however well it is calibrated. Move at
 about a sixth of natural speed.
+
+## More
+
+`NOTES.md` beside this file is the engineering record: what was measured, which hypotheses were
+wrong, and the numbers that settled them. `docs/gear_sonic_mujoco_teleop_setup.md` is the runbook
+for NVIDIA's own MuJoCo teleop loop, where the policy was first validated.
 
 ## One caveat worth knowing
 
