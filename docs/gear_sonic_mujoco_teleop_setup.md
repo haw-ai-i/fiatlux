@@ -14,7 +14,7 @@ getting_started/vr_teleop_setup.md).
 
 | Piece | Where | State |
 |---|---|---|
-| GR00T-WBC checkout | a clone of the team fork `haw-ai-i/GR00T-WholeBodyControl`, beside this repo | NVlabs upstream v1.1; the fork's branch **`fiatlux/gear-sonic-launchers`** is v1.1 plus the two relaunch helpers named below |
+| GR00T-WBC checkout | a clone of `NVlabs/GR00T-WholeBodyControl` at v1.1, beside this repo (`GR00T_WBC_DIR` points elsewhere) | upstream, unmodified; the two relaunch helpers named below live in this repo |
 | MuJoCo sim env | `.venv_sim` in the checkout | `bash install_scripts/install_mujoco_sim.sh` (uv-managed) |
 | PICO teleop env | via `bash install_scripts/install_pico.sh` | builds the XRoboToolkit **Pybind** wrapper — see gotcha #1 |
 | XRoboToolkit PC Service | system package `roboticsservice` 1.0.0 | 24.04 deb installs fine on 25.04: `sudo apt install /tmp/XRoboToolkit_PC_Service_*.deb` |
@@ -108,15 +108,15 @@ attempts:
   though flying instead of standing on the ground -- this, NOT network latency,
   was the cause of the "hanging robot" and much of the apparent shakiness
   (operator finding, 2026-08-23). With it, teleop works as expected.
-* Clean relaunch helper: `fiatlux_teleop/gear_relaunch.sh` on the fork branch above (kill +
-  restart all three, waits for `Init Done`, prints `RESULT sim=1 policy_init=1 streamer=1`).
+* Clean relaunch helper: `scripts/teleop/fullbody/mujoco/gear_relaunch.sh` (kill + restart all
+  three, waits for `Init Done`, prints `RESULT sim=1 policy_init=1 streamer=1`).
 
 ## PREFERRED PATH: `--input-source isaac-teleop` (CloudXR, no XRoboToolkit)
 
 Working end-to-end 2026-08-23 ("working perfectly in MuJoCo"). Fewer moving parts
 than the XRoboToolkit path: no PC service, no separate runtime -- the streamer hosts
-CloudXR in-process. Launcher: `fiatlux_teleop/gear_isaacteleop_launch.sh` (on the fork branch
-above) = MuJoCo + policy + `pico_manager_thread_server.py --manager
+CloudXR in-process. Launcher: `scripts/teleop/fullbody/mujoco/gear_isaacteleop_launch.sh` (needs
+`NV_CXR_ENDPOINT_IP`) = MuJoCo + policy + `pico_manager_thread_server.py --manager
 --input-source isaac-teleop`.
 
 Client flow (this is the part that is easy to get wrong):

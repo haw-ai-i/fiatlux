@@ -184,7 +184,8 @@ about a sixth of natural speed.
 
 `NOTES.md` beside this file is the engineering record: what was measured, which hypotheses were
 wrong, and the numbers that settled them. `docs/gear_sonic_mujoco_teleop_setup.md` is the runbook
-for NVIDIA's own MuJoCo teleop loop, where the policy was first validated.
+for NVIDIA's own MuJoCo teleop loop, where the policy was first validated; `mujoco/` holds the two
+relaunch helpers it names.
 
 ## One caveat worth knowing
 
