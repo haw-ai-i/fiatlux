@@ -4,11 +4,13 @@
 route, no motion matching, no scripted hand-over, no scripted grip. What the policy observes is what the pack
 (``chain_to_psi0.py`` -> ``scripts/psi0/build_psi0_pack.py`` on the psi0 branch) gave it in training:
 
-  image   the D455 head-kit camera (``cam_d455``, 640x360), scaled to 480x270 with area filtering, as the pack builder
-          does (``scale=480:270:flags=area``)
-  image2  ONLY when the server's checkpoint expects ``observation.images.g1_head`` (a two-camera pack,
-          build_psi0_pack_2cam.py, psi0 branch): the G1's own head camera (``ego_camera``, 512x512), centre 16:9 crop (512x288) then
-          area-scaled to 480x270, as that builder does. A one-camera checkpoint gets exactly the payload it always did.
+  image   the main camera: the G1's own head camera (``ego_camera``, 512x512), centre 16:9 crop (512x288) then
+          area-scaled to 480x270, as the pack builder does (``crop=...,scale=480:270:flags=area``)
+  image2  ONLY when the server's checkpoint expects ``observation.images.d455`` (a two-camera pack,
+          build_psi0_pack_2cam.py, psi0 branch): the D455 kit above the head (``cam_d455``, 640x360, so the crop is a
+          no-op), area-scaled to 480x270. Needs record_climb --d455_kit. A one-camera checkpoint gets the head camera only.
+  Checkpoints trained before 2026-12-13 on the chain packs used the D455 as observation.images.head; they do not match
+  this client (a two-camera one, keyed observation.images.g1_head, is refused).
   state   45-D: 29 body joints in URDF order, both Dex3 hands thumb -> middle -> index (the pack's 43), 2 zero neck slots
   text    the pack's one task sentence
 
@@ -35,7 +37,11 @@ import torch.nn.functional as F
 
 INSTRUCTION = "carry the light bulb to the ladder and climb up the ladder while holding it"  # the pack's tasks.jsonl
 IMAGE_KEY = "observation.images.head"
-IMAGE_KEY2, CAMERA2 = "observation.images.g1_head", "ego_camera"  # second camera, used only if the server expects it
+IMAGE_KEY2, CAMERA2 = (
+    "observation.images.d455",
+    "cam_d455",
+)  # optional second camera, used only if the server expects it
+OLD_IMAGE_KEY2 = "observation.images.g1_head"  # the pre-2026-12-13 order: D455 as head, G1 camera second
 DATASET_NAME = "g1sonic0810"
 STATE_DIM, ACTION_DIM, TOKEN_DIM, HAND_DIM, NECK_DIM = 45, 80, 64, 14, 2
 IMAGE_HW = (270, 480)
@@ -90,7 +96,7 @@ def _unblob(b: dict) -> np.ndarray:
 
 
 class ChainPsi0:
-    def __init__(self, env, endpoint: str, instruction: str = INSTRUCTION, camera: str = "cam_d455"):
+    def __init__(self, env, endpoint: str, instruction: str = INSTRUCTION, camera: str = "ego_camera"):
         self._base = f"http://{endpoint}"
         self._env = env
         self._robot = env.scene["robot"]
@@ -107,7 +113,13 @@ class ChainPsi0:
         assert int(act["action_dim"]) == ACTION_DIM, f"server serves a {act['action_dim']}-D action head"
         expected = list(info["expected_keys"]["image"])
         assert IMAGE_KEY in expected, f"server expects images {info['expected_keys']}"
+        assert OLD_IMAGE_KEY2 not in expected, (
+            f"server expects {OLD_IMAGE_KEY2}: a checkpoint from the old camera order (D455 as head); this client sends "
+            "the G1 head camera as head and the D455 as observation.images.d455"
+        )
         assert set(expected) <= {IMAGE_KEY, IMAGE_KEY2}, f"server expects images this client cannot give: {expected}"
+        if IMAGE_KEY2 in expected:
+            assert CAMERA2 in env.scene.keys(), f"the checkpoint expects {IMAGE_KEY2}; run with --d455_kit"
         self._cam2 = env.scene[CAMERA2] if IMAGE_KEY2 in expected else None
         self._rows = int(act["action_exec_horizon"])
         self._query_ticks = ticks_per_rows(self._rows)
@@ -147,18 +159,18 @@ class ChainPsi0:
         # policy played climb-start tokens for its first 25 ticks (2026-12-06 batch: 11/11 lost the bulb by step 35-456)
         self._env.sim.render()
         self._cam.update(0.0, force_recompute=True)
-        img = self._frame()
+        img = self._frame(crop_169=True)
         img2 = None
         if self._cam2 is not None:
             self._cam2.update(0.0, force_recompute=True)
-            img2 = self._frame(self._cam2, crop_169=True)
+            img2 = self._frame(self._cam2, crop_169=True)  # 640x360 is already 16:9: the crop keeps every row
         if os.environ.get("FX_PSI0_DUMP") and self.queries < 4:  # debug: the frames the first queries see
             import imageio.v2 as imageio
 
             os.makedirs(os.environ["FX_PSI0_DUMP"], exist_ok=True)
             imageio.imwrite(os.path.join(os.environ["FX_PSI0_DUMP"], f"query{self.queries}.png"), img)
             if img2 is not None:
-                imageio.imwrite(os.path.join(os.environ["FX_PSI0_DUMP"], f"query{self.queries}_g1head.png"), img2)
+                imageio.imwrite(os.path.join(os.environ["FX_PSI0_DUMP"], f"query{self.queries}_d455.png"), img2)
         payload = {
             "image": {IMAGE_KEY: _blob(img), **({IMAGE_KEY2: _blob(img2)} if img2 is not None else {})}, "instruction": self._instruction, "history": history,
             "state": {"states": _blob(self._state())}, "condition": {}, "gt_action": [], "dataset_name": DATASET_NAME,

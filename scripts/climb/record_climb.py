@@ -98,9 +98,10 @@ ap.add_argument(
     "--psi0",
     default=None,
     metavar="HOST:PORT",
-    help="EVALUATION (opt-in, off by default): a Psi-0 policy server drives from the D455 head camera + joint state "
-    "(psi0/chain_psi0_policy.py): every SONIC token and all 14 finger targets; the decoder keeps its head-lidar input. "
-    "With --walk_s09 --sonic_walk --d455_kit: the whole S09 -> S10 chain from S09's start (no steering layer, motion "
+    help="EVALUATION (opt-in, off by default): a Psi-0 policy server drives from the G1 head camera + joint state "
+    "(psi0/chain_psi0_policy.py; a two-camera checkpoint also gets the D455 kit, which needs --d455_kit): every SONIC "
+    "token and all 14 finger targets; the decoder keeps its head-lidar input. "
+    "With --walk_s09 --sonic_walk: the whole S09 -> S10 chain from S09's start (no steering layer, motion "
     "matching, scripted hand-over, grip or climb clip; the walk loop runs until the episode ends, --walk_max_steps is "
     "the budget). Without --walk_s09: the task ALONE from its own spawn (--task S10 or S09), --max_steps the budget.",
 )

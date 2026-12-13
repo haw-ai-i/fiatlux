@@ -18,9 +18,10 @@ Sources (each kept only if it passed its own subtask gate):
 Per kept bag, written as the builder expects them:
   <encoded>/<stem>.npz        token (n, 64), state (n, 43: 29 body URDF order + Dex3 thumb->middle->index),
                               hand_target (n, 14); for analysis only: phase (0 walk / 1 climb), clip_step (-1 on walks)
-  <takes>/<stem>/ego.mp4      the --camera video cut to the same n frames (the builder reads "ego.mp4" by name and
-                              stores it as observation.images.head -- in the chain packs that camera is the D455)
-  <takes>/<stem>/cam2.mp4     OPT-IN (--camera2): a second camera, for build_psi0_pack_2cam.py (observation.images.g1_head)
+  <takes>/<stem>/ego.mp4      the G1's own head camera cut to the same n frames (the main camera: the builder reads
+                              "ego.mp4" by name and stores it as observation.images.head)
+  <takes>/<stem>/cam2.mp4     OPT-IN (--camera2 d455): the D455 kit above the head, for build_psi0_pack_2cam.py
+                              (observation.images.d455)
   <encoded>/../manifest.jsonl one line per bag considered: source, bag, status, rows, token rule
 
 Walk-end filter (OPT-IN, off by default): ``--walk_end_max_lateral M`` drops a walk (VR take or re-run) whose last kept
@@ -37,10 +38,10 @@ and its own gate fired, so the data holds no hand-over from a stopping spot the 
 
 Rows: a bag is cut where step_in_episode wraps (the recorder writes the post-reset state as a last row). Videos must
 hold one frame per bag row before the cut, as record_climb / the teleop recorder / walk_recovery write them.
-D455: none of these bags was recorded with the D455; ``--d455_root R`` reads R/<source folder>/<run>/d455.mp4 (a
+D455 (only with --camera2 d455): none of these bags was recorded with the D455; ``--d455_root R`` reads R/<source folder>/<run>/d455.mp4 (a
 camera/rerender_d455.py output tree), else <bag>/d455.mp4 (a climb recorded with --d455_kit).
 
-    python two_source_to_psi0.py --out <dir> --camera ego \\
+    python two_source_to_psi0.py --out <dir> \\
         --walk_takes <list> --take_tokens $SONIC_FT/enc_tbl --take_tokens_list $CLIMB_DATA/s09_takes_tbl.txt \\
         --walk_reruns $CLIMB_DATA/bags/s09_walkrec_v2 $CLIMB_DATA/bags/s09_walkcup \\
         --rerun_tokens $SONIC_FT/enc --cup_tokens $SONIC_FT/enc_intent --rerun_takes_list $CLIMB_DATA/s09_takes.txt \\
@@ -137,7 +138,7 @@ def convert(bag: Path, kind: str, tok_rule, a, stem: str) -> tuple[str, str, int
     tok = tok[:n].astype(np.float32)
     if not _on_grid(tok):
         return "refused", "tokens off SONIC's FSQ grid", 0
-    cams = [a.camera] + ([a.camera2] if a.camera2 else [])
+    cams = ["ego"] + ([a.camera2] if a.camera2 else [])  # the G1 head camera is always the main one
     vids = [_video(bag, c, a.d455_root) for c in cams]
     for v in vids:
         if not v.exists():
@@ -160,8 +161,9 @@ def convert(bag: Path, kind: str, tok_rule, a, stem: str) -> tuple[str, str, int
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", type=Path, required=True, help="writes <out>/encoded, <out>/takes, <out>/manifest.jsonl")
-    ap.add_argument("--camera", choices=sorted(VIDEO), default="d455")
-    ap.add_argument("--camera2", choices=sorted(VIDEO), default=None, help="OPT-IN second camera -> cam2.mp4")
+    ap.add_argument(
+        "--camera2", choices=["d455"], default=None, help="OPT-IN: the D455 kit as a second camera -> cam2.mp4"
+    )
     ap.add_argument(
         "--d455_root", type=Path, default=None, help="rerender_d455.py output tree: <root>/<source>/<run>/d455.mp4"
     )
@@ -269,7 +271,7 @@ def main() -> None:
                 print(f"[{status:7s}] {src}/{bag.name}: {detail}", flush=True)
     print(
         f"[DONE   ] {dict(sorted((f'{k}:{s}', v) for (k, s), v in tally.items()))}; kept rows {rows}; "
-        f"camera {a.camera}{' + ' + a.camera2 if a.camera2 else ''} -> {a.out}",
+        f"camera ego{' + ' + a.camera2 if a.camera2 else ''} -> {a.out}",
         flush=True,
     )
 

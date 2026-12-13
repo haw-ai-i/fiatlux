@@ -11,9 +11,9 @@ Per kept chain (``chain_to_psi0.convert``: complete chains only, the decoder's o
 
 Written as ``scripts/psi0/build_psi0_pack_multitask.py`` (psi0 branch) reads them:
   <encoded-root>/<TASK_ID>/<stem>.npz           token, state, hand_target (+ phase, cmd, ladder_est, clip_step)
-  <takes-root>/<TASK_ID>/<stem>/ego.mp4         the same rows of the camera video
+  <takes-root>/<TASK_ID>/<stem>/ego.mp4         the same rows of the G1 head camera video
 
-    python chain_split_psi0.py --runs <chain dirs> --encoded-root <out>/encoded --takes-root <out>/takes [--camera d455]
+    python chain_split_psi0.py --runs <chain dirs> --encoded-root <out>/encoded --takes-root <out>/takes
 """
 
 from __future__ import annotations
@@ -102,14 +102,13 @@ def main() -> None:
     ap.add_argument("--runs", type=Path, nargs="+", required=True)
     ap.add_argument("--encoded-root", type=Path, required=True)
     ap.add_argument("--takes-root", type=Path, required=True)
-    ap.add_argument("--camera", choices=["d455", "ego"], default="d455")
     a = ap.parse_args()
     tally: dict[str, int] = {}
     a.encoded_root.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=a.encoded_root.parent) as t:  # whole-chain intermediates, beside the output
         for root in a.runs:
             for run in sorted(p for p in root.glob("L*_s*") if p.is_dir()):
-                status, detail = split(run, a.encoded_root, a.takes_root, a.camera, Path(t))
+                status, detail = split(run, a.encoded_root, a.takes_root, "ego", Path(t))
                 tally[status] = tally.get(status, 0) + 1
                 if status != "skipped":
                     print(f"[{status:7s}] {run.parent.name}/{run.name}: {detail}", flush=True)

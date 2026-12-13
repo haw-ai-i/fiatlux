@@ -6,10 +6,10 @@ Per kept run, written as the builder expects them:
   <encoded>/<stem>.npz        token (n, 64), state (n, 43: 29 body URDF order + Dex3 thumb->middle->index),
                               hand_target (n, 14, same hand order); plus, for analysis only (the builder ignores them):
                               phase (0 walk / 1 climb), cmd (steering vx, vy, wz), ladder_est (5), clip_step
-  <takes>/<stem>/ego.mp4      the run's camera video cut to the same n frames (default the D455 kit camera; the
-                              builder reads "ego.mp4" by name and stores it as observation.images.head)
-  <takes>/<stem>/cam2.mp4     OPT-IN (--camera2): a second camera cut the same way, for the two-camera builder
-                              (build_psi0_pack_2cam.py stores it as observation.images.g1_head); off by default
+  <takes>/<stem>/ego.mp4      the G1's own head camera, cut to the same n frames (the main camera: the builder
+                              reads "ego.mp4" by name and stores it as observation.images.head)
+  <takes>/<stem>/cam2.mp4     OPT-IN (--camera2 d455): the D455 kit above the head, cut the same way, for the
+                              two-camera builder (build_psi0_pack_2cam.py stores it as observation.images.d455)
 
 Rows: the last row of a run that ended on its own (success / a termination) is the env's post-reset state (the
 recorder writes it after the auto-reset), so a bag is cut where step_in_episode wraps. A run with any row nobody
@@ -17,7 +17,7 @@ labelled (sonic_phase -1) is refused: it was not driven by SONIC throughout.
 
 Selection: --keep success (default): the task's own S10 gate fired (success_term), i.e. a complete chain.
 
-    python chain_to_psi0.py --runs <dir>/chain_DATA_KIT --encoded <out>/encoded --takes <out>/takes [--camera d455]
+    python chain_to_psi0.py --runs <dir>/chain_DATA_KIT --encoded <out>/encoded --takes <out>/takes [--camera2 d455]
 """
 
 from __future__ import annotations
@@ -48,6 +48,7 @@ BODY = [
 ]  # fmt: skip  -- build_psi0_pack.BODY
 HAND = [f"{s}_hand_{j}_joint" for s in ("left", "right") for j in ("thumb_0", "thumb_1", "thumb_2", "middle_0", "middle_1", "index_0", "index_1")]  # fmt: skip
 VIDEO = {"d455": "d455.mp4", "ego": "ego.mp4"}
+MAIN_CAMERA = "ego"  # the G1's own head camera is always the main one; the D455 kit is only ever --camera2
 
 
 def _frames(mp4: Path) -> int:
@@ -148,12 +149,11 @@ def main() -> None:
     ap.add_argument("--runs", type=Path, nargs="+", required=True, help="chain output dirs (holding L*_s*/ run dirs)")
     ap.add_argument("--encoded", type=Path, required=True)
     ap.add_argument("--takes", type=Path, required=True)
-    ap.add_argument("--camera", choices=sorted(VIDEO), default="d455")
     ap.add_argument(
         "--camera2",
-        choices=sorted(VIDEO),
+        choices=["d455"],
         default=None,
-        help="OPT-IN: also cut this camera to <takes>/<stem>/cam2.mp4 (two-camera pack); default: one camera",
+        help="OPT-IN: also cut the D455 kit to <takes>/<stem>/cam2.mp4 (two-camera pack); default: the G1 head camera only",
     )
     ap.add_argument(
         "--keep", choices=["success", "all"], default="success", help="all: every SONIC-driven run (tests only)"
@@ -162,12 +162,12 @@ def main() -> None:
     tally: dict[str, int] = {}
     for root in a.runs:
         for run in sorted(p for p in root.glob("L*_s*") if p.is_dir()):
-            status, detail = convert(run, a.encoded, a.takes, a.camera, a.keep, a.camera2)
+            status, detail = convert(run, a.encoded, a.takes, MAIN_CAMERA, a.keep, a.camera2)
             tally[status] = tally.get(status, 0) + 1
             if status != "skipped":
                 print(f"[{status:7s}] {run.parent.name}/{run.name}: {detail}", flush=True)
     print(
-        f"[DONE   ] {tally}; encoded -> {a.encoded}, videos ({a.camera}{' + ' + a.camera2 if a.camera2 else ''}) -> {a.takes}",
+        f"[DONE   ] {tally}; encoded -> {a.encoded}, videos ({MAIN_CAMERA}{' + ' + a.camera2 if a.camera2 else ''}) -> {a.takes}",
         flush=True,
     )
     if os.environ.get("CHAIN_TO_PSI0_STRICT") == "1" and tally.get("refused"):
