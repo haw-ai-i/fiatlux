@@ -6,6 +6,11 @@ second is the D455 kit above the head, ``observation.images.d455`` from ``<takes
 ``IMAGE_KEYS="observation.images.head observation.images.d455"`` (finetune_s06.sh); the original single-camera
 builder is unchanged.
 
+Packs built with this script before 2026-12-13 had the OLD order: the D455 kit as ``observation.images.head`` and the
+G1 head camera as ``observation.images.g1_head``. Models trained on them run with the climb branch's
+``record_climb.py --psi0 ... --d455_kit --psi0_old_camera_order``; to build another pack in that order, use this
+script as of commit fc71b5a.
+
 Write a Psi-0 SONIC LeRobot v2.1 pack from encoded teleop takes (stage B of the fine-tune pack).
 
 Runs in the Psi0 repo's venv (``.venv-psi``: pandas / pyarrow / datasets), after
