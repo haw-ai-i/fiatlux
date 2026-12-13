@@ -20,7 +20,7 @@ Per kept bag, written as the builder expects them:
                               hand_target (n, 14); for analysis only: phase (0 walk / 1 climb), clip_step (-1 on walks)
   <takes>/<stem>/ego.mp4      the G1's own head camera cut to the same n frames (the main camera: the builder reads
                               "ego.mp4" by name and stores it as observation.images.head)
-  <takes>/<stem>/cam2.mp4     OPT-IN (--camera2 d455): the D455 kit above the head, for build_psi0_pack_2cam.py
+  <takes>/<stem>/cam2.mp4     the D455 kit above the head (default; --camera2 none skips it), for build_psi0_pack_2cam.py
                               (observation.images.d455)
   <encoded>/../manifest.jsonl one line per bag considered: source, bag, status, rows, token rule
 
@@ -38,14 +38,18 @@ and its own gate fired, so the data holds no hand-over from a stopping spot the 
 
 Rows: a bag is cut where step_in_episode wraps (the recorder writes the post-reset state as a last row). Videos must
 hold one frame per bag row before the cut, as record_climb / the teleop recorder / walk_recovery write them.
-D455 (only with --camera2 d455): none of these bags was recorded with the D455; ``--d455_root R`` reads R/<source folder>/<run>/d455.mp4 (a
+D455 (the default second camera): none of these bags was recorded with the D455; ``--d455_root R`` reads R/<source folder>/<run>/d455.mp4 (a
 camera/rerender_d455.py output tree), else <bag>/d455.mp4 (a climb recorded with --d455_kit).
 
-    python two_source_to_psi0.py --out <dir> \\
+    python two_source_to_psi0.py --out <dir> --d455_root <camera/rerender_d455.py output> \\
         --walk_takes <list> --take_tokens $SONIC_FT/enc_tbl --take_tokens_list $CLIMB_DATA/s09_takes_tbl.txt \\
         --walk_reruns $CLIMB_DATA/bags/s09_walkrec_v2 $CLIMB_DATA/bags/s09_walkcup \\
         --rerun_tokens $SONIC_FT/enc --cup_tokens $SONIC_FT/enc_intent --rerun_takes_list $CLIMB_DATA/s09_takes.txt \\
         --climbs $CLIMB_DATA/bags/s10_noise_0.015_legs_ws21600 --clip_tokens $SONIC_FT/clip_tokens.npz
+
+Packs built before 2026-12-13 put the D455 kit in ego.mp4 (observation.images.head) and the G1 head camera in cam2.mp4.
+Models trained on them run with ``record_climb.py --psi0 ... --d455_kit --psi0_old_camera_order``; to build more data in
+that old order, use this script as of commit 342b070.
 """
 
 from __future__ import annotations
@@ -162,7 +166,11 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", type=Path, required=True, help="writes <out>/encoded, <out>/takes, <out>/manifest.jsonl")
     ap.add_argument(
-        "--camera2", choices=["d455"], default=None, help="OPT-IN: the D455 kit as a second camera -> cam2.mp4"
+        "--camera2",
+        choices=["d455", "none"],
+        default="d455",
+        help="the second camera -> cam2.mp4 (default d455: the D455 kit, from --d455_root or <bag>/d455.mp4); "
+        "none: the G1 head camera only",
     )
     ap.add_argument(
         "--d455_root", type=Path, default=None, help="rerender_d455.py output tree: <root>/<source>/<run>/d455.mp4"
@@ -202,6 +210,7 @@ def main() -> None:
     )
     ap.add_argument("--dry_run", action="store_true", help="check everything, write only the manifest")
     a = ap.parse_args()
+    a.camera2 = None if a.camera2 == "none" else a.camera2
     a.encoded, a.takes = a.out / "encoded", a.out / "takes"
     a.out.mkdir(parents=True, exist_ok=True)
     jobs = []  # (bag, kind, token rule, stem, source)

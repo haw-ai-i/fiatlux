@@ -9,10 +9,17 @@ route, no motion matching, no scripted hand-over, no scripted grip. What the pol
   image2  ONLY when the server's checkpoint expects ``observation.images.d455`` (a two-camera pack,
           build_psi0_pack_2cam.py, psi0 branch): the D455 kit above the head (``cam_d455``, 640x360, so the crop is a
           no-op), area-scaled to 480x270. Needs record_climb --d455_kit. A one-camera checkpoint gets the head camera only.
-  Checkpoints trained before 2026-12-13 on the chain packs used the D455 as observation.images.head; they do not match
-  this client (a two-camera one, keyed observation.images.g1_head, is refused).
   state   45-D: 29 body joints in URDF order, both Dex3 hands thumb -> middle -> index (the pack's 43), 2 zero neck slots
   text    the pack's one task sentence
+
+MODELS TRAINED BEFORE 2026-12-13 (on chain packs built before then) used the OLD camera order: the D455 kit as
+observation.images.head and, in a two-camera pack, the G1 head camera as observation.images.g1_head. To run one:
+
+    record_climb.py --psi0 HOST:PORT --d455_kit --psi0_old_camera_order ...
+
+A one-camera old model cannot be recognised from its keys: without the flag it silently gets the G1 head camera where
+it was trained on the D455. To train on more data in the old order, build it with the psi0/ converters as of commit
+342b070 (before the order changed).
 
 It returns a 30 Hz chunk, ``token(64) ++ hand(14) ++ neck(2)``; each 50 Hz tick plays the row in effect (zero-order
 hold), the token snapped onto SONIC's FSQ grid. A new chunk is requested once the served rows are used up. The
@@ -96,10 +103,15 @@ def _unblob(b: dict) -> np.ndarray:
 
 
 class ChainPsi0:
-    def __init__(self, env, endpoint: str, instruction: str = INSTRUCTION, camera: str = "ego_camera"):
+    def __init__(self, env, endpoint: str, instruction: str = INSTRUCTION, old_camera_order: bool = False):
         self._base = f"http://{endpoint}"
         self._env = env
         self._robot = env.scene["robot"]
+        # main camera, optional second key and camera (see MODELS TRAINED BEFORE 2026-12-13 above)
+        camera, self._key2, cam2 = (
+            ("cam_d455", OLD_IMAGE_KEY2, "ego_camera") if old_camera_order else ("ego_camera", IMAGE_KEY2, CAMERA2)
+        )
+        assert camera in env.scene.keys(), f"no {camera} in the scene (--psi0_old_camera_order needs --d455_kit)"
         self._cam = env.scene[camera]
         self._instruction = instruction
         jn = list(self._robot.joint_names)
@@ -113,14 +125,14 @@ class ChainPsi0:
         assert int(act["action_dim"]) == ACTION_DIM, f"server serves a {act['action_dim']}-D action head"
         expected = list(info["expected_keys"]["image"])
         assert IMAGE_KEY in expected, f"server expects images {info['expected_keys']}"
-        assert OLD_IMAGE_KEY2 not in expected, (
-            f"server expects {OLD_IMAGE_KEY2}: a checkpoint from the old camera order (D455 as head); this client sends "
-            "the G1 head camera as head and the D455 as observation.images.d455"
+        assert OLD_IMAGE_KEY2 not in expected or old_camera_order, (
+            f"server expects {OLD_IMAGE_KEY2}: a model trained before 2026-12-13 (D455 as head); "
+            "run it with --psi0_old_camera_order --d455_kit"
         )
-        assert set(expected) <= {IMAGE_KEY, IMAGE_KEY2}, f"server expects images this client cannot give: {expected}"
-        if IMAGE_KEY2 in expected:
-            assert CAMERA2 in env.scene.keys(), f"the checkpoint expects {IMAGE_KEY2}; run with --d455_kit"
-        self._cam2 = env.scene[CAMERA2] if IMAGE_KEY2 in expected else None
+        assert set(expected) <= {IMAGE_KEY, self._key2}, f"server expects images this client cannot give: {expected}"
+        if self._key2 in expected:
+            assert cam2 in env.scene.keys(), f"the checkpoint expects {self._key2}; run with --d455_kit"
+        self._cam2 = env.scene[cam2] if self._key2 in expected else None
         self._rows = int(act["action_exec_horizon"])
         self._query_ticks = ticks_per_rows(self._rows)
         self._session = f"chain-{os.getpid()}"
@@ -129,7 +141,7 @@ class ChainPsi0:
         self.queries = 0
         self.latency_ms: list[float] = []
         print(
-            f"[PSI0  ] server {endpoint}: {self._rows} rows per chunk ({self._query_ticks} ticks per query), camera {camera}{' + ' + CAMERA2 if self._cam2 is not None else ''}, "
+            f"[PSI0  ] server {endpoint}: {self._rows} rows per chunk ({self._query_ticks} ticks per query), camera {camera}{' + ' + cam2 if self._cam2 is not None else ''}{' (old camera order)' if old_camera_order else ''}, "
             f"instruction {instruction!r}",
             flush=True,
         )
@@ -163,16 +175,16 @@ class ChainPsi0:
         img2 = None
         if self._cam2 is not None:
             self._cam2.update(0.0, force_recompute=True)
-            img2 = self._frame(self._cam2, crop_169=True)  # 640x360 is already 16:9: the crop keeps every row
+            img2 = self._frame(self._cam2, crop_169=True)  # a 16:9 camera (the D455's 640x360) keeps every row
         if os.environ.get("FX_PSI0_DUMP") and self.queries < 4:  # debug: the frames the first queries see
             import imageio.v2 as imageio
 
             os.makedirs(os.environ["FX_PSI0_DUMP"], exist_ok=True)
             imageio.imwrite(os.path.join(os.environ["FX_PSI0_DUMP"], f"query{self.queries}.png"), img)
             if img2 is not None:
-                imageio.imwrite(os.path.join(os.environ["FX_PSI0_DUMP"], f"query{self.queries}_d455.png"), img2)
+                imageio.imwrite(os.path.join(os.environ["FX_PSI0_DUMP"], f"query{self.queries}_cam2.png"), img2)
         payload = {
-            "image": {IMAGE_KEY: _blob(img), **({IMAGE_KEY2: _blob(img2)} if img2 is not None else {})}, "instruction": self._instruction, "history": history,
+            "image": {IMAGE_KEY: _blob(img), **({self._key2: _blob(img2)} if img2 is not None else {})}, "instruction": self._instruction, "history": history,
             "state": {"states": _blob(self._state())}, "condition": {}, "gt_action": [], "dataset_name": DATASET_NAME,
             "timestamp": str(time.time()),
         }  # fmt: skip

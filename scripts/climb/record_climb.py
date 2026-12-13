@@ -109,6 +109,12 @@ ap.add_argument(
     "--psi0_instruction", default=None, help="with --psi0: the instruction (default: the chain pack's sentence)"
 )
 ap.add_argument(
+    "--psi0_old_camera_order",
+    action="store_true",
+    help="with --psi0, for a model trained BEFORE 2026-12-13: its main image was the D455 kit and its optional second "
+    "the G1 head camera (observation.images.g1_head). Needs --d455_kit. Newer models: leave it off.",
+)
+ap.add_argument(
     "--replay_actions",
     default=None,
     help="diagnostic: a bag's run.h5; its recorded actions are sent open-loop, row for row, instead of the "
@@ -1167,7 +1173,7 @@ def _sonic_walk_action(t: int, base_act: torch.Tensor) -> torch.Tensor:
             sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "psi0"))
             from chain_psi0_policy import INSTRUCTION, ChainPsi0
 
-            p = st["psi0"] = ChainPsi0(base, a.psi0, a.psi0_instruction or INSTRUCTION)
+            p = st["psi0"] = ChainPsi0(base, a.psi0, a.psi0_instruction or INSTRUCTION, a.psi0_old_camera_order)
         _tok, _hand = p.step()
         globals()["_sonic_extra"] = None
         act = globals()["_dagger"]["dec"].step(base, _tok[None])
@@ -2484,7 +2490,9 @@ try:
                         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "psi0"))
                         from chain_psi0_policy import INSTRUCTION, ChainPsi0  # noqa: E402
 
-                        _p0 = globals()["_p0_climb"] = ChainPsi0(base, a.psi0, a.psi0_instruction or INSTRUCTION)
+                        _p0 = globals()["_p0_climb"] = ChainPsi0(
+                            base, a.psi0, a.psi0_instruction or INSTRUCTION, a.psi0_old_camera_order
+                        )
                     _tk, _p0_hand = _p0.step()
                     _tk = _tk[None]
                 else:

@@ -8,7 +8,7 @@ Per kept run, written as the builder expects them:
                               phase (0 walk / 1 climb), cmd (steering vx, vy, wz), ladder_est (5), clip_step
   <takes>/<stem>/ego.mp4      the G1's own head camera, cut to the same n frames (the main camera: the builder
                               reads "ego.mp4" by name and stores it as observation.images.head)
-  <takes>/<stem>/cam2.mp4     OPT-IN (--camera2 d455): the D455 kit above the head, cut the same way, for the
+  <takes>/<stem>/cam2.mp4     the D455 kit above the head, cut the same way (default; --camera2 none skips it), for the
                               two-camera builder (build_psi0_pack_2cam.py stores it as observation.images.d455)
 
 Rows: the last row of a run that ended on its own (success / a termination) is the env's post-reset state (the
@@ -17,7 +17,11 @@ labelled (sonic_phase -1) is refused: it was not driven by SONIC throughout.
 
 Selection: --keep success (default): the task's own S10 gate fired (success_term), i.e. a complete chain.
 
-    python chain_to_psi0.py --runs <dir>/chain_DATA_KIT --encoded <out>/encoded --takes <out>/takes [--camera2 d455]
+    python chain_to_psi0.py --runs <dir>/chain_DATA_KIT --encoded <out>/encoded --takes <out>/takes [--camera2 none]
+
+Packs built before 2026-12-13 put the D455 kit in ego.mp4 (observation.images.head) and the G1 head camera in cam2.mp4.
+Models trained on them run with ``record_climb.py --psi0 ... --d455_kit --psi0_old_camera_order``; to build more data in
+that old order, use this script as of commit 342b070.
 """
 
 from __future__ import annotations
@@ -48,7 +52,7 @@ BODY = [
 ]  # fmt: skip  -- build_psi0_pack.BODY
 HAND = [f"{s}_hand_{j}_joint" for s in ("left", "right") for j in ("thumb_0", "thumb_1", "thumb_2", "middle_0", "middle_1", "index_0", "index_1")]  # fmt: skip
 VIDEO = {"d455": "d455.mp4", "ego": "ego.mp4"}
-MAIN_CAMERA = "ego"  # the G1's own head camera is always the main one; the D455 kit is only ever --camera2
+MAIN_CAMERA = "ego"  # the G1's own head camera is always the main one; the D455 kit is the second (--camera2)
 
 
 def _frames(mp4: Path) -> int:
@@ -151,18 +155,20 @@ def main() -> None:
     ap.add_argument("--takes", type=Path, required=True)
     ap.add_argument(
         "--camera2",
-        choices=["d455"],
-        default=None,
-        help="OPT-IN: also cut the D455 kit to <takes>/<stem>/cam2.mp4 (two-camera pack); default: the G1 head camera only",
+        choices=["d455", "none"],
+        default="d455",
+        help="the second camera, cut to <takes>/<stem>/cam2.mp4 for the two-camera pack (default d455: the D455 kit, so "
+        "the runs need d455.mp4, i.e. record_climb --d455_kit); none: the G1 head camera only",
     )
     ap.add_argument(
         "--keep", choices=["success", "all"], default="success", help="all: every SONIC-driven run (tests only)"
     )
     a = ap.parse_args()
+    a.camera2 = None if a.camera2 == "none" else a.camera2
     tally: dict[str, int] = {}
     for root in a.runs:
         for run in sorted(p for p in root.glob("L*_s*") if p.is_dir()):
-            status, detail = convert(run, a.encoded, a.takes, MAIN_CAMERA, a.keep, a.camera2)
+            status, detail = convert(run, a.encoded, a.takes, MAIN_CAMERA, a.keep, a.camera2)  # None: one camera
             tally[status] = tally.get(status, 0) + 1
             if status != "skipped":
                 print(f"[{status:7s}] {run.parent.name}/{run.name}: {detail}", flush=True)

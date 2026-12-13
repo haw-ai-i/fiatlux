@@ -14,6 +14,10 @@ Written as ``scripts/psi0/build_psi0_pack_multitask.py`` (psi0 branch) reads the
   <takes-root>/<TASK_ID>/<stem>/ego.mp4         the same rows of the G1 head camera video
 
     python chain_split_psi0.py --runs <chain dirs> --encoded-root <out>/encoded --takes-root <out>/takes
+
+Packs built before 2026-12-13 put the D455 kit in ego.mp4 (observation.images.head) and the G1 head camera in cam2.mp4.
+Models trained on them run with ``record_climb.py --psi0 ... --d455_kit --psi0_old_camera_order``; to build more data in
+that old order, use this script as of commit 342b070.
 """
 
 from __future__ import annotations
