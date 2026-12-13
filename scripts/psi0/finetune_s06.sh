@@ -33,6 +33,9 @@ CKPT_EVERY="${CKPT_EVERY:-1000}"
 # if the late ones overfit. Default stays 2 (the S06 recipe wrote 2 and kept 2).
 MAX_CKPT_KEEP="${MAX_CKPT_KEEP:-2}"
 LR="${LR:-1e-4}"
+# IMAGE_KEYS (opt-in): space-separated camera keys, e.g. "observation.images.head observation.images.g1_head" for a
+# two-camera pack (build_psi0_pack_2cam.py). Unset: the single D455 key, as before.
+IMAGE_KEYS="${IMAGE_KEYS:-observation.images.head}"
 DRY_RUN="${DRY_RUN:-}"   # DRY_RUN=1: CPU data-path check; CHECK_INIT=1: CPU warm-start key check
 
 export PSI0_REPO HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-1}" CUDA_LAUNCH_BLOCKING=0 OMP_NUM_THREADS="${OMP_NUM_THREADS:-8}"
@@ -69,7 +72,7 @@ args=(
     --data.root_dir="$PACK_ROOT"
     --data.train_repo_ids="$PACK_ID"
     --data.val_repo_ids="$PACK_ID"
-    --data.transform.repack.image-keys observation.images.head
+    --data.transform.repack.image-keys ${IMAGE_KEYS:-observation.images.head}
     --data.transform.repack.action-keys action.body_token "action[:14]"
     --data.transform.repack.dataset-name=g1sonic0810
     --data.transform.repack.pad-action-dim=80
