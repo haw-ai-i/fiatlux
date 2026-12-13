@@ -1,8 +1,9 @@
 # ruff: noqa: E501  -- runs in the Psi0 venv; the column tables read best one line per group
-"""TWO-CAMERA variant of build_psi0_pack.py (2026-12-07): identical rows, stats and bounds, plus a second video
-``observation.images.g1_head`` read from ``<takes>/<take>/cam2.mp4`` (chain_to_psi0.py --camera2 ego: the G1's own
-head camera, 512x512, given the same centre 16:9 crop and 480x270 scale as the first). Train with
-``IMAGE_KEYS="observation.images.head observation.images.g1_head"`` (finetune_s06.sh); the original single-camera
+"""TWO-CAMERA variant of build_psi0_pack.py: identical rows, stats and bounds. The main camera is the G1's own head
+camera, ``observation.images.head`` from ``<takes>/<take>/ego.mp4``, as in every single-camera pack; the optional
+second is the D455 kit above the head, ``observation.images.d455`` from ``<takes>/<take>/cam2.mp4``
+(chain_to_psi0.py --camera2 d455). Both get the same centre 16:9 crop and 480x270 scale. Train with
+``IMAGE_KEYS="observation.images.head observation.images.d455"`` (finetune_s06.sh); the original single-camera
 builder is unchanged.
 
 Write a Psi-0 SONIC LeRobot v2.1 pack from encoded teleop takes (stage B of the fine-tune pack).
@@ -49,7 +50,7 @@ import numpy as np
 from datasets import Dataset, Features, Sequence, Value
 
 FPS_SRC, FPS = 50, 30
-VIDEO_KEYS = {"ego.mp4": "observation.images.head", "cam2.mp4": "observation.images.g1_head"}  # take file -> pack key
+VIDEO_KEYS = {"ego.mp4": "observation.images.head", "cam2.mp4": "observation.images.d455"}  # take file -> pack key
 H, W = 270, 480
 STATE_DIM, ACTION_DIM, TOKEN_DIM, HAND_DIM = 43, 36, 64, 14
 
@@ -261,7 +262,7 @@ def main() -> None:
             "arm_joints": {"original_key": "action", "start": 14, "end": 28, "absolute": True},
             "body_token": {"original_key": "action.body_token", "start": 0, "end": 64, "absolute": True},
         },
-        "video": {"head": {"original_key": "observation.images.head"}, "g1_head": {"original_key": "observation.images.g1_head"}},
+        "video": {"head": {"original_key": "observation.images.head"}, "d455": {"original_key": "observation.images.d455"}},
         "annotation": {"human_instruction": {"original_key": "task_description"}},
     }  # fmt: skip
     (meta / "modality.json").write_text(json.dumps(modality, indent=2))

@@ -33,8 +33,8 @@ CKPT_EVERY="${CKPT_EVERY:-1000}"
 # if the late ones overfit. Default stays 2 (the S06 recipe wrote 2 and kept 2).
 MAX_CKPT_KEEP="${MAX_CKPT_KEEP:-2}"
 LR="${LR:-1e-4}"
-# IMAGE_KEYS (opt-in): space-separated camera keys, e.g. "observation.images.head observation.images.g1_head" for a
-# two-camera pack (build_psi0_pack_2cam.py). Unset: the single D455 key, as before.
+# IMAGE_KEYS (opt-in): space-separated camera keys, e.g. "observation.images.head observation.images.d455" for a
+# two-camera pack (build_psi0_pack_2cam.py: the G1 head camera plus the D455 kit). Unset: the head camera only, as before.
 IMAGE_KEYS="${IMAGE_KEYS:-observation.images.head}"
 DRY_RUN="${DRY_RUN:-}"   # DRY_RUN=1: CPU data-path check; CHECK_INIT=1: CPU warm-start key check
 
