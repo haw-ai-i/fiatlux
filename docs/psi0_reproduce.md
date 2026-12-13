@@ -168,6 +168,24 @@ RUN_DIR=$RUN STEP=2000 scripts/psi0/eval_finetuned.sh
 
 `split_ft_ckpt.py extract` is the reverse (and checks that no VLM tensor changed).
 
+## 10b. The 8-task fine-tune
+
+One instruction-conditioned model over the eight subtasks with VR demonstrations (S01, S03, S05,
+S06, S07, S08, S09, S11; the four climb legs have none). `scripts/psi0/multitask.sh` runs the same
+stages as section 9 over all eight, with the same recipe:
+
+```bash
+HF_TOKEN=... scripts/psi0/multitask.sh prep     # takes, tokens, one pack, task weights, warm start, CPU checks
+scripts/psi0/multitask.sh train                 # 12000 steps, raw frame mix (EXP all8ft)
+WEIGHTED=1 scripts/psi0/multitask.sh train      # equal task weighting instead (EXP all8ftw)
+RUN_DIR=~/psi0_ft/runs/finetune/<run> scripts/psi0/multitask.sh eval   # 8 tasks x seeds 0-9 at ckpt_12000
+```
+
+The takes are balanced by episode but not by frame (S01 is ~57 % of the frames), so `WEIGHTED=1`
+samples each task equally (`pack_task_weights.py`, passed to `finetune_s06.sh` as
+`TASK_WEIGHTS_FILE`). Reported success rate over 80 episodes: raw mix 0.163 (S05 0.2, S06 0.9,
+S09 0.2), weighted 0.125 (S05 0.2, S06 0.7, S09 0.1); the other five tasks scored 0 in both.
+
 ## 11. Where the reported artifacts live
 
 - Code, docs: branch `feat/psi0-zero-shot`, PR haw-ai-i/fiatlux#261.
@@ -199,4 +217,8 @@ RUN_DIR=$RUN STEP=2000 scripts/psi0/eval_finetuned.sh
 | `scripts/psi0/export_warmstart.sh` | Psi0 | released checkpoint -> warm-start dir |
 | `scripts/psi0/finetune_s06.sh` (+ `train_sdpa.py`, `dryrun_pack.py`, `check_init.py`) | Psi0 | train; `DRY_RUN=1` / `CHECK_INIT=1` CPU checks |
 | `scripts/psi0/eval_finetuned.sh` | both | serve a fine-tuned run dir and sweep S06 |
+| `scripts/psi0/multitask.sh` | both | the 8-task fine-tune: prep, train, eval |
+| `scripts/psi0/build_psi0_pack_multitask.py` | Psi0 | encoded takes of several tasks -> one pack |
+| `scripts/psi0/pack_task_weights.py` | Psi0 | equal-task sampling weights for a multi-task pack |
+| `scripts/psi0/dump_task_instructions.py` | any | each task's served instruction, for the pack |
 | `scripts/psi0/split_ft_ckpt.py` | Psi0 | action head <-> full checkpoint |
