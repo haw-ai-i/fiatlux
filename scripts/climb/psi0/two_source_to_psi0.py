@@ -45,7 +45,7 @@ camera/rerender_d455.py output tree), else <bag>/d455.mp4 (a climb recorded with
         --walk_takes <list> --take_tokens $SONIC_FT/enc_tbl --take_tokens_list $CLIMB_DATA/s09_takes_tbl.txt \\
         --walk_reruns $CLIMB_DATA/bags/s09_walkrec_v2 $CLIMB_DATA/bags/s09_walkcup \\
         --rerun_tokens $SONIC_FT/enc --cup_tokens $SONIC_FT/enc_intent --rerun_takes_list $CLIMB_DATA/s09_takes.txt \\
-        --climbs $CLIMB_DATA/bags/s10_noise_0.015_legs_ws21600 --clip_tokens $SONIC_FT/clip_tokens.npz
+        --climbs $CLIMB_DATA/bags/s10_noise_0.015_legs_ws21600 --clip_tokens $SONIC_TOKENS
 
 Packs built before 2026-12-13 put the D455 kit in ego.mp4 (observation.images.head) and the G1 head camera in cam2.mp4.
 Models trained on them run with ``record_climb.py --psi0 ... --d455_kit --psi0_old_camera_order``; to build more data in

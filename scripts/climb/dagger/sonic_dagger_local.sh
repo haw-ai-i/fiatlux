@@ -7,7 +7,7 @@ TAG=$1; PT=$2; shift 2; O=$SONIC_FT/dagger_$TAG; mkdir -p $O; cd "$CLIMB_REPO"
 for spec in "$@"; do IFS=: read -r LAY SD B K <<< "$spec"; K=${K:-0}; out=$O/L${LAY}_s${SD}_b$B$([ "$K" != 0 ] && echo _k$K)
   [ -f $out/run.log ] && continue; mkdir -p $out
   sim_run $out.log "wrote head-camera" 2400 -- "$FIATLUX_PY" "$CLIMB/record_climb.py" "${CLIMB_ARGS[@]}" --layout_seed $LAY --seed $SD \
-    --max_steps 2600 --ignore_bulb --sonic_student $PT --sonic_tokens $SONIC_FT/clip_tokens.npz --dagger_beta $B --dagger_switch $K \
+    --max_steps 2600 --ignore_bulb --sonic_student $PT --sonic_tokens $SONIC_TOKENS --dagger_beta $B --dagger_switch $K \
     --teleop_layout --out $out --headless
   cp $out.log $out/run.log 2>/dev/null
   echo "$TAG $(basename $out): $(grep -aE '^\[EPISODE\]|^\[RESULT\] [0-9]' $out/run.log | head -1 | cut -c1-110)"

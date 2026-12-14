@@ -7,8 +7,26 @@ export CLIMB_DATA=${CLIMB_DATA:-$HOME/psi0_ft/climb}            # bags, clips, S
 export LADDERMAN_DIR=${LADDERMAN_DIR:-$CLIMB_REPO/../LadderMan}
 export FIATLUX_PY=${FIATLUX_PY:-$CLIMB_REPO/../fiatlux/.venv/bin/python}
 export FIATLUX_ASSETS_DIR=${FIATLUX_ASSETS_DIR:-$CLIMB_REPO/../fiatlux/assets}
-export EXPERT_CKPT=${EXPERT_CKPT:-$LADDERMAN_DIR/ckpt_bulb36rf/checkpoint_20700.pt}   # the S10 climb expert
-export CLIP=${CLIP:-$CLIMB_DATA/bulb36rf}                       # the clip the expert tracks
+# Checkpoints and run inputs default to the haw-ai-i Hugging Face repos (private: needs an HF token with access to the
+# org), downloaded once into $FIATLUX_MODELS_DIR. To use a copy kept elsewhere, set the variable itself (EXPERT_CKPT,
+# CLIP, SONIC_TOKENS): nothing is downloaded then.
+export FIATLUX_MODELS_DIR=${FIATLUX_MODELS_DIR:-$HOME/.cache/fiatlux_models}
+export HF_EXPERTS_REPO=${HF_EXPERTS_REPO:-haw-ai-i/fiatlux-ladderman-climb-experts}
+export HF_CHAIN_REPO=${HF_CHAIN_REPO:-haw-ai-i/fiatlux-psi0-chain-s09s10}
+hf_fetch() {  # hf_fetch REPO PATH: print the local path of PATH (a file or a folder) in REPO, downloading it the first time
+    local dir="$FIATLUX_MODELS_DIR/${1#*/}"
+    if [ ! -e "$dir/$2" ]; then
+        "$FIATLUX_PY" -c 'import sys
+from huggingface_hub import snapshot_download
+snapshot_download(sys.argv[1], local_dir=sys.argv[2], allow_patterns=[sys.argv[3], sys.argv[3] + "/*"])' \
+            "$1" "$dir" "$2" > /dev/null 2>&1
+        [ -e "$dir/$2" ] || { echo "climb_env: could not fetch $2 from $1 (HF token? access?); set the variable to a local copy" >&2; return 1; }
+    fi
+    echo "$dir/$2"
+}
+export EXPERT_CKPT=${EXPERT_CKPT:-$(hf_fetch "$HF_EXPERTS_REPO" S10-ClimbWithBulb/bulb36rf/checkpoint_20700.pt)}  # the S10 expert
+export CLIP=${CLIP:-$(hf_fetch "$HF_EXPERTS_REPO" S10-ClimbWithBulb/clip_bulb36rf)}                       # the clip it tracks
+export SONIC_TOKENS=${SONIC_TOKENS:-$(hf_fetch "$HF_CHAIN_REPO" run_inputs/clip_tokens.npz)}           # the clip's SONIC tokens
 export TAKES_LIST=${TAKES_LIST:-$CLIMB_DATA/s09_takes.txt}      # the S09 VR takes, one run.h5 per line
 export SONIC_FT=${SONIC_FT:-$CLIMB_DATA/sonic_ft}               # SONIC fine-tune workspace
 export SIM_LOCK=${SIM_LOCK:-$CLIMB_DATA/work/.sim.lock}         # one local simulator at a time

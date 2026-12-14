@@ -18,13 +18,12 @@ for _d in ("", "sonic", "walk", "steering", "lib"):
     _sys.path.insert(0, str(_P(__file__).resolve().parents[1] / _d))
 
 import argparse
-import os
 
 import numpy as np
 import torch
+from sonic_release import release_file  # noqa: E402
 from torch import nn
 
-DEFAULT_ONNX = os.path.expanduser("~/tools/sonic_models/policy/release/model_decoder.onnx")
 WIDTHS = (994, 2048, 2048, 1024, 1024, 512, 512, 29)
 
 
@@ -45,13 +44,13 @@ class SonicDecoderNet(nn.Module):
         return self.net(obs)
 
 
-def from_onnx(path: str = DEFAULT_ONNX, extra: int = 0) -> SonicDecoderNet:
-    """The released decoder; with ``extra`` the added input columns start at ZERO weight, so the widened model
+def from_onnx(path: str | None = None, extra: int = 0) -> SonicDecoderNet:
+    """The released decoder (``path``, default: ``sonic_release.release_file``); with ``extra`` the added input columns start at ZERO weight, so the widened model
     computes exactly what SONIC does until fine-tuning teaches it to use them."""
     import onnx
     from onnx import numpy_helper
 
-    g = onnx.load(path).graph
+    g = onnx.load(path or release_file("model_decoder.onnx")).graph
     init = {i.name: numpy_helper.to_array(i) for i in g.initializer}
     mats = [n.input[1] for n in g.node if n.op_type == "MatMul"]  # in graph order
     biases = [f"module.decoders.g1_dyn.module.{2 * k}.bias" for k in range(len(mats))]
@@ -70,9 +69,10 @@ def from_onnx(path: str = DEFAULT_ONNX, extra: int = 0) -> SonicDecoderNet:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--onnx", default=DEFAULT_ONNX)
+    ap.add_argument("--onnx", default=None, help="default: the released decoder (sonic_release.py)")
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
+    a.onnx = a.onnx or release_file("model_decoder.onnx")
     import onnxruntime as ort
 
     m = from_onnx(a.onnx).eval()

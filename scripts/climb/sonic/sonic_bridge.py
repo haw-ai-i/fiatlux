@@ -18,7 +18,6 @@ import os
 
 import numpy as np
 
-ENCODER = os.path.expanduser("~/tools/sonic_models/policy/release/model_encoder.onnx")
 ENCODER_DIM, N_FRAMES, STEP = 1762, 10, 5
 OFF_JPOS, OFF_JVEL, OFF_ANCHOR = 4, 294, 601
 FSQ_MIN, FSQ_MAX, FSQ_STEP = -0.625, 0.625, 0.0625
@@ -51,7 +50,9 @@ def encode(jpos, quat):
     obs[:, OFF_JVEL : OFF_JVEL + 290] = jvel[fr].reshape(t, -1)
     conj = quat * np.array([1.0, -1.0, -1.0, -1.0])
     obs[:, OFF_ANCHOR : OFF_ANCHOR + 60] = _rot6d(_qmul(conj[:, None], quat[fr])).reshape(t, -1)
-    s = ort.InferenceSession(ENCODER, providers=["CPUExecutionProvider"])
+    from sonic_release import release_file
+
+    s = ort.InferenceSession(release_file("model_encoder.onnx"), providers=["CPUExecutionProvider"])
     name = s.get_inputs()[0].name
     tok = np.concatenate([s.run(None, {name: o[None]})[0] for o in obs])
     return np.clip(np.round(np.clip(tok, FSQ_MIN, FSQ_MAX) / FSQ_STEP) * FSQ_STEP, FSQ_MIN, FSQ_MAX).astype(np.float32)

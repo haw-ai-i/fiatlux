@@ -14,7 +14,7 @@ PT=$1; TAG=$2; shift 2; O=$SONIC_FT/chain_$TAG; mkdir -p $O; cd "$CLIMB_REPO"
 for spec in "$@"; do LAY=${spec%%:*}; SD=${spec##*:}; out=$O/L${LAY}_s$SD; mkdir -p $out
   sim_run $out.log "wrote head-camera\|REFUSED" 2400 -- "$FIATLUX_PY" "$CLIMB/record_climb.py" "${CLIMB_ARGS[@]}" --layout_seed $LAY --seed $SD \
     --max_steps 2800 --walk_max_steps 2500 --walk_s09 --sonic_walk --walk_db ${WALK_DB:-$SONIC_FT/walk_db_s10arms.npz} --sonic_student $PT \
-    --sonic_tokens $SONIC_FT/clip_tokens.npz --dagger_beta ${BETA:-0.0} --video $out/fixed.mp4 --teleop_layout --out $out --headless \
+    --sonic_tokens $SONIC_TOKENS --dagger_beta ${BETA:-0.0} --video $out/fixed.mp4 --teleop_layout --out $out --headless \
     $([ "${IGNORE_BULB:-0}" = 1 ] && echo "--ignore_bulb --gate_table 100") ${CHAIN_EXTRA:-}
   body=""
   if [ "${IGNORE_BULB:-0}" = 1 ]; then

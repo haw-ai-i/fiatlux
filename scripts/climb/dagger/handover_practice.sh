@@ -10,7 +10,7 @@ for spec in "$@"; do IFS=: read -r LAY SD B <<< "$spec"; B=${B:-0.0}; out=$O/L${
   [ -f $out/run.log ] && continue; mkdir -p $out
   sim_run $out.log "wrote head-camera\|REFUSED" 2400 -- "$FIATLUX_PY" "$CLIMB/record_climb.py" "${CLIMB_ARGS[@]}" --layout_seed $LAY --seed $SD \
     --max_steps 2600 --walk_max_steps 2500 --walk_s09 --sonic_walk --walk_db ${WALK_DB:-$SONIC_FT/walk_db_s10arms.npz} --sonic_student $PT \
-    --sonic_tokens $SONIC_FT/clip_tokens.npz --dagger_beta $B --ignore_bulb --teleop_layout --out $out --headless
+    --sonic_tokens $SONIC_TOKENS --dagger_beta $B --ignore_bulb --teleop_layout --out $out --headless
   cp $out.log $out/run.log 2>/dev/null
   echo "$TAG $(basename $out): $(grep -aE '^\[WALK  \] (HANDOVER|NO HANDOVER|REFUSED|the episode ENDED)' $out.log | head -1 | cut -c10-90) | $(grep -aE '^\[EPISODE\]|^\[RESULT\] [0-9]' $out.log | head -1 | cut -c1-90)"
 done
