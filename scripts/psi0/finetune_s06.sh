@@ -10,7 +10,7 @@
 #   - SDPA attention (train_sdpa.py) instead of flash-attn.
 #   - pack columns follow Psi0's unifolm_sonic_lerobot schema: action.body_token ++ action[:14],
 #     neck padded to 80 (and masked out of the loss) by the repack; instruction from tasks.jsonl.
-#   - no task-sample weights (one task), no wandb.
+#   - no task-sample weights unless TASK_WEIGHTS_FILE is set (multi-task packs only), no wandb.
 # Everything else -- augmentation, state drop/null token, architecture flags -- is the recipe's.
 #
 #   PACK_ROOT=~/psi0_ft/packs INIT_DIR=~/psi0_ft/init/psi_dream_40k scripts/psi0/finetune_s06.sh
@@ -28,7 +28,14 @@ ACCUM="${ACCUM:-2}"
 STEPS="${STEPS:-2000}"
 WARMUP="${WARMUP:-100}"
 CKPT_EVERY="${CKPT_EVERY:-1000}"
+# Retention is a LIMIT, not a rate: with 2, a 12000-step run keeps only ckpt_10000 and
+# ckpt_12000 no matter how often it writes, so there is no earlier checkpoint to fall back on
+# if the late ones overfit. Default stays 2 (the S06 recipe wrote 2 and kept 2).
+MAX_CKPT_KEEP="${MAX_CKPT_KEEP:-2}"
 LR="${LR:-1e-4}"
+# IMAGE_KEYS (opt-in): space-separated camera keys, e.g. "observation.images.head observation.images.d455" for a
+# two-camera pack (build_psi0_pack_2cam.py: the G1 head camera plus the D455 kit). Unset: the head camera only, as before.
+IMAGE_KEYS="${IMAGE_KEYS:-observation.images.head}"
 DRY_RUN="${DRY_RUN:-}"   # DRY_RUN=1: CPU data-path check; CHECK_INIT=1: CPU warm-start key check
 
 export PSI0_REPO HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-1}" CUDA_LAUNCH_BLOCKING=0 OMP_NUM_THREADS="${OMP_NUM_THREADS:-8}"
@@ -49,7 +56,7 @@ args=(
     --train.data_parallel=ddp
     --train.mixed_precision=bf16
     --train.train_batch_size="$BATCH"
-    --train.max_checkpoints_to_keep=2
+    --train.max_checkpoints_to_keep="$MAX_CKPT_KEEP"
     --train.gradient_accumulation_steps="$ACCUM"
     --train.learning_rate="$LR"
     --train.max_training_steps="$STEPS"
@@ -65,7 +72,7 @@ args=(
     --data.root_dir="$PACK_ROOT"
     --data.train_repo_ids="$PACK_ID"
     --data.val_repo_ids="$PACK_ID"
-    --data.transform.repack.image-keys observation.images.head
+    --data.transform.repack.image-keys ${IMAGE_KEYS:-observation.images.head}
     --data.transform.repack.action-keys action.body_token "action[:14]"
     --data.transform.repack.dataset-name=g1sonic0810
     --data.transform.repack.pad-action-dim=80
@@ -115,6 +122,15 @@ args=(
     --model.no-rtc
     --model.max-delay=8
 )
+# TASK_WEIGHTS_FILE (opt-in, multi-task packs): one shell-quoted "<instruction>=<weight>" per line,
+# as `pack_task_weights.py --format args` writes it. Psi-0 samples frames through a
+# WeightedRandomSampler built from these. Unset: no weights, as before.
+if [ -n "${TASK_WEIGHTS_FILE:-}" ]; then
+    mapfile -t task_weights < <(python3 -c \
+        'import shlex, sys; [print(t) for line in open(sys.argv[1]) for t in shlex.split(line)]' "$TASK_WEIGHTS_FILE")
+    [ "${#task_weights[@]}" -gt 0 ] || { echo "FATAL: TASK_WEIGHTS_FILE=$TASK_WEIGHTS_FILE is empty" >&2; exit 1; }
+    args+=(--data.task_sample_weights "${task_weights[@]}")
+fi
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$PSI0_REPO"
