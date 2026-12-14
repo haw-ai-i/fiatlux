@@ -16,8 +16,9 @@ if you want them elsewhere.
   (~7-9 GB) run together; fine-tuning (~21 GB) needs the GPU to itself.
 - ~60 GB disk: Isaac Sim + Isaac Lab venv (~10 GB), Psi0 venv (~8 GB), Psi-0 checkpoint (11 GB),
   fine-tune checkpoints (12 GB each), bags/videos.
-- `git`, [`uv`](https://docs.astral.sh/uv/), the Hugging Face CLI (`hf`), `curl`, `ffmpeg`
-  (optional, for looking at videos).
+- `git`, [`uv`](https://docs.astral.sh/uv/), `curl`, `ffmpeg` (optional, for looking at videos).
+  The Hugging Face CLI (`hf`) need not be on PATH: `setup.sh` and `multitask.sh` fall back to the
+  one in the Psi0 venv (`setup.sh` step 1).
 - `HF_TOKEN` with read access to the **private** `haw-ai-i/fiatlux-teleoperation` dataset (fine-tune
   only). Everything else downloaded here is public.
 

@@ -9,7 +9,7 @@
 #   RUN_DIR=~/psi0_ft/runs/finetune/<run> scripts/psi0/multitask.sh eval   # 8 tasks x seeds 0-9, scored
 #
 # Needs what docs/psi0_reproduce.md sections 1-2 set up (`scripts/psi0/setup.sh` steps 1-3: the
-# Psi0 repo and venv, the released checkpoint, the SONIC ONNX models), `hf`, `ffmpeg`, and one
+# Psi0 repo and venv, the released checkpoint, the SONIC ONNX models), `ffmpeg`, and one
 # 24 GB GPU. Training needs the GPU to itself; eval runs Isaac Sim and one Psi-0 server together.
 # Paths default to that page's layout and can be moved with the same variables.
 #
@@ -56,6 +56,15 @@ TASKS=(
 # The fiatlux venv's editable install may point at another checkout; use this one's source.
 export PYTHONPATH="$REPO/source/fiatlux_task:${PYTHONPATH:-}"
 
+# The Hugging Face CLI: `hf` on PATH, else the one in the Psi0 venv (setup.sh step 1). Not the fiatlux .venv's:
+# its hf (huggingface_hub 1.16 with typer 0.26) crashes on exit after a finished download and returns 1.
+hf() {
+    local bin
+    bin="$(type -P hf || true)"
+    [ -n "$bin" ] || [ ! -x "$PSI0_REPO/.venv-psi/bin/hf" ] || bin="$PSI0_REPO/.venv-psi/bin/hf"
+    [ -n "$bin" ] || { echo "FATAL: no hf CLI (pip install 'huggingface_hub[cli]', or run setup.sh step 1)" >&2; return 1; }
+    "$bin" "$@"
+}
 say() { echo "[multitask] $*"; }
 die() { echo "[multitask] FATAL: $*" >&2; exit 1; }
 cd "$REPO"
@@ -72,7 +81,6 @@ prep() {
         local sub="$HF_ROOT/$task/dex3/hdf5/vr"
         if [ ! -d "$RAW/$task" ]; then
             : "${HF_TOKEN:?set HF_TOKEN for the private teleop dataset}"
-            command -v hf >/dev/null || die "no hf CLI on PATH (pip install huggingface_hub[cli])"
             hf download haw-ai-i/fiatlux-teleoperation --repo-type dataset \
                 --include "$sub/success/*" --local-dir "$FT/_hf_teleop"
             mkdir -p "$RAW/$task"

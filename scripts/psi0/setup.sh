@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # One-time setup for the Psi-0 baseline and the S06 fine-tune: the Psi0 repo + its own venv, and
 # every artifact the experiments read. Idempotent: each step is skipped when its output exists.
-# Needs git, uv, and the `hf` CLI (Hugging Face); HF_TOKEN must be set for the private teleop
-# dataset (step 6) only. See docs/psi0_reproduce.md for what each step is for.
+# Needs git and uv; the `hf` CLI is taken from PATH or, failing that, from the Psi0 venv step 1 builds.
+# HF_TOKEN must be set for the private teleop dataset (step 6) only. See docs/psi0_reproduce.md for
+# what each step is for.
 #
 #   scripts/psi0/setup.sh            # everything
 #   STEPS="1 2 3" scripts/psi0/setup.sh
@@ -18,6 +19,16 @@ STEPS="${STEPS:-1 2 3 4 5 6}"
 UV="${UV:-uv}"
 
 want() { [[ " $STEPS " == *" $1 "* ]]; }
+# The Hugging Face CLI: `hf` on PATH, else the one in the Psi0 venv (setup.sh step 1). Not the fiatlux .venv's:
+# its hf (huggingface_hub 1.16 with typer 0.26) crashes on exit after a finished download and returns 1.
+hf() {
+    local bin
+    bin="$(type -P hf || true)"
+    [ -n "$bin" ] || [ ! -x "$PSI0_REPO/.venv-psi/bin/hf" ] || bin="$PSI0_REPO/.venv-psi/bin/hf"
+    [ -n "$bin" ] || { echo "FATAL: no hf CLI (pip install 'huggingface_hub[cli]', or run setup.sh step 1)" >&2; return 1; }
+    "$bin" "$@"
+}
+
 say() { echo "[setup] $*"; }
 
 # 1. Psi0 repo at the tested commit, with its own py3.11 venv. Upstream's uv.lock at 4f3720d has a
