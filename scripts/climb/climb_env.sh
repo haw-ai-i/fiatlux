@@ -49,19 +49,25 @@ CLIMB_ARGS=(--task FIATLUX-S10-ClimbWithBulb-v0 --checkpoint "$EXPERT_CKPT" --mo
 CLIMB_TASKS="S02 S04 S10 S12"
 climb_task() {  # climb_task <S02|S04|S10|S12>: sets TASK_ENV TASK_HF (folder in the experts repo) TASK_CK TASK_CLIPNAME
   #                                           TASK_MAX (step budget) TASK_NOISE_STOP TASK_ARGS (record_climb.py flags)
+  #                                           TASK_EFFORT (Dex3 finger effort, N.m; the driver exports it)
+  # Finger effort: S04's expert descends with its left hand hooked on the rail and its demos were recorded at 0.86 N.m,
+  # the real Dex3-1's driving torque; at the benchmark's 0.1 the hand lets go of the rail at ~50 N and the descent
+  # stalls a tread up (measured 2026-12-14: room 0 stalls at 0.1, passes at 0.86). TASK_FINGER_EFFORT overrides.
   local ramp=(--right_curl 0.9 --residual_ramp 100 --ramp_joints "(waist|left_(shoulder|elbow)|right_(shoulder|elbow)).*") extra
   case $1 in
     S02) TASK_ENV=FIATLUX-S02-ClimbLadder-v0; TASK_HF=S02-ClimbLadder; TASK_CK=edge88h4/checkpoint_15300.pt
-         TASK_CLIPNAME=edge88; TASK_MAX=2300; TASK_NOISE_STOP=1500; extra=() ;;
+         TASK_CLIPNAME=edge88; TASK_MAX=2300; TASK_NOISE_STOP=1500; TASK_EFFORT=0.1; extra=() ;;
     S04) TASK_ENV=FIATLUX-S04-DescendWithBulb-v0; TASK_HF=S04-DescendWithBulb; TASK_CK=descbulb05hk/checkpoint_20699.pt
-         TASK_CLIPNAME=descbulb05; TASK_MAX=2300; TASK_NOISE_STOP=1600
+         TASK_CLIPNAME=descbulb05; TASK_MAX=2300; TASK_NOISE_STOP=1600; TASK_EFFORT=0.86
          extra=(--curl_ramp 1 --left_grip 0.9 --left_grip_always --gate_table 300 "${ramp[@]}") ;;
     S10) TASK_ENV=FIATLUX-S10-ClimbWithBulb-v0; TASK_HF=S10-ClimbWithBulb; TASK_CK=bulb36ws/checkpoint_21600.pt
-         TASK_CLIPNAME=bulb36rf; TASK_MAX=2800; TASK_NOISE_STOP=1900; extra=(--gate_table 500 "${ramp[@]}") ;;
+         TASK_CLIPNAME=bulb36rf; TASK_MAX=2800; TASK_NOISE_STOP=1900; TASK_EFFORT=0.1
+         extra=(--gate_table 500 "${ramp[@]}") ;;
     S12) TASK_ENV=FIATLUX-S12-ClimbDown-v0; TASK_HF=S12-ClimbDown; TASK_CK=desc01fx/checkpoint_15600.pt
-         TASK_CLIPNAME=desc01; TASK_MAX=2300; TASK_NOISE_STOP=1480; extra=() ;;
+         TASK_CLIPNAME=desc01; TASK_MAX=2300; TASK_NOISE_STOP=1480; TASK_EFFORT=0.1; extra=() ;;
     *) echo "climb_task: unknown task '$1' ($CLIMB_TASKS)" >&2; return 2 ;;
   esac
+  TASK_EFFORT=${TASK_FINGER_EFFORT:-$TASK_EFFORT}
   TASK_ARGS=(--task "$TASK_ENV" --step_ladder --asset_meta "$CLIMB/ladderman_port/asset_meta_edge72.json" --robot dex3
     --episodes 1 --print_every 500 "${extra[@]}")
 }

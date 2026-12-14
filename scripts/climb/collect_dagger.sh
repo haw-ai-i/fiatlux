@@ -17,6 +17,7 @@ TASK=${1:?task: S02, S04, S10 or S12}; TAG=${2:?tag}; PT=${3:?student .pt or rel
 [ $# -gt 0 ] || { echo "collect_dagger: give at least one room:seed:beta[:switch]" >&2; exit 2; }
 climb_task "$TASK" || exit 2
 task_inputs || exit 1
+export FIATLUX_DEX3_FINGER_EFFORT=$TASK_EFFORT  # per task (climb_env.sh climb_task)
 if [ "$PT" = released ]; then  # the released decoder as a student checkpoint (the format sonic_ft_train.py saves)
   PT=$SONIC_FT/released_sonic/sonic_decoder_ft.pt
   [ -f "$PT" ] || { mkdir -p "$(dirname "$PT")"; (cd "$CLIMB/sonic" && "$FIATLUX_PY" -c 'import sys, torch
@@ -26,7 +27,7 @@ fi
 [ -f "$PT" ] || { echo "collect_dagger: no student checkpoint $PT" >&2; exit 1; }
 if [ "${EVAL:-0}" = 1 ]; then O=$SONIC_FT/eval_${TASK}_$TAG; else O=$SONIC_FT/dagger_${TASK}_$TAG; fi
 mkdir -p $O; cd "$CLIMB_REPO"
-echo "$TASK $([ "${EVAL:-0}" = 1 ] && echo EVAL || echo DAgger): student $PT, expert $(basename $TASK_EXPERT), tokens $TASK_TOKENS -> $O"
+echo "$TASK $([ "${EVAL:-0}" = 1 ] && echo EVAL || echo DAgger): student $PT, expert $(basename $TASK_EXPERT), tokens $TASK_TOKENS, finger effort $TASK_EFFORT -> $O"
 for spec in "$@"; do IFS=: read -r LAY SD B K <<< "$spec"; B=${B:-0.0}; K=${K:-0}
   if [ "${EVAL:-0}" = 1 ]; then out=$O/L${LAY}_s$SD; B=0.0; K=0; RULES=(); else
     out=$O/L${LAY}_s${SD}_b$B$([ "$K" != 0 ] && echo _k$K); RULES=(--ignore_bulb); fi
