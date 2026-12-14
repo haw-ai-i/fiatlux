@@ -21,8 +21,8 @@ Three things here are the difference between working and silently wrong:
 * **The ladder frame.** LadderMan's rungs are at ``base_position + i*spacing*[cos,0,sin]`` with
   their orientations WRITTEN with a -90 deg z yaw, so ``ladder_heading_b`` measures the angle
   to a rung's LONG AXIS, not to the climb direction. See RUNG_YAW_OFFSET below. In the benchmark the climb direction is
-  the ladder's local +y, and rung 0 is the first tread's centre -- both measured, see
-  ``scripts/teleop/fullbody/ladder_treads.py`` and the staged poses of S02-S12.
+  the ladder's local +y, and rung 0 is the first tread's centre -- both measured, from the ladder's
+  tread geometry and the staged poses of S02-S12.
 
 Known approximation, stated rather than hidden: LadderMan averages ``joint_pos`` over the last
 two PHYSICS substeps inside the step loop. A policy callable only sees the env between steps, so
