@@ -14,13 +14,16 @@ export FIATLUX_MODELS_DIR=${FIATLUX_MODELS_DIR:-$HOME/.cache/fiatlux_models}
 export HF_EXPERTS_REPO=${HF_EXPERTS_REPO:-haw-ai-i/fiatlux-ladderman-climb-experts}
 export HF_CHAIN_REPO=${HF_CHAIN_REPO:-haw-ai-i/fiatlux-psi0-chain-s09s10}
 hf_fetch() {  # hf_fetch REPO PATH: print the local path of PATH (a file or a folder) in REPO, downloading it the first time
-    local dir="$FIATLUX_MODELS_DIR/${1#*/}"
-    if [ ! -e "$dir/$2" ]; then
+    # A marker per fetched PATH, not the path's existence, says "done": fetching one file of a folder creates the folder,
+    # and an existence check would then skip the rest of it (S04's clip once arrived as only its sonic_tokens.npz).
+    local dir="$FIATLUX_MODELS_DIR/${1#*/}" mark="$FIATLUX_MODELS_DIR/${1#*/}/.fetched/${2//\//%}"
+    if [ ! -e "$mark" ]; then
         "$FIATLUX_PY" -c 'import sys
 from huggingface_hub import snapshot_download
 snapshot_download(sys.argv[1], local_dir=sys.argv[2], allow_patterns=[sys.argv[3], sys.argv[3] + "/*"])' \
             "$1" "$dir" "$2" > /dev/null 2>&1
         [ -e "$dir/$2" ] || { echo "climb_env: could not fetch $2 from $1 (HF token? access?); set the variable to a local copy" >&2; return 1; }
+        mkdir -p "${mark%/*}" && touch "$mark"
     fi
     echo "$dir/$2"
 }
