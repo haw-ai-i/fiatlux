@@ -1,7 +1,7 @@
 """Write the benchmark Dex3 G1's per-joint PD gains, defaults and soft limits (as the simulator resolves them) to
 JSON: the SONIC fine-tune needs them to turn recorded joint targets back into SONIC's own action units.
 
-    python scripts/climb/sonic/dump_robot_gains.py --out $CLIMB_DATA/sonic_ft/robot_gains.json --headless
+    python scripts/climb/sonic/dump_robot_gains.py --out $CLIMB_DATA/sonic_ft/robot_gains.json --headless --enable_cameras
 """
 
 import sys as _sys  # scripts/climb and its sub-folders on the path (sonic/, walk/, steering/)
