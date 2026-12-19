@@ -115,6 +115,11 @@ no GPU, and why the verify step (loading into PhysX) is what actually proves it 
 
 ## The third pass: the top tread PhysX cannot see
 
+> **Since 2026-12-18 the task ladder (AlumStep_D01) skips both this pass and the convex one:**
+> `download_assets.sh` keeps its shipped SDF collider, which has the tread as rendered. The climb
+> experts were validated on that collider, and the convex one makes the S02 expert fall after
+> step 1. What follows describes the convex case and still applies to any ladder converted to it.
+
 Convex decomposition is run on the render meshes, and on `AlumStep_D` — the ladder the
 benchmark actually uses — **the standing platform at the top does not survive it**. The tread is
 there in the render mesh and absent from the collider, so a robot placed on it falls straight

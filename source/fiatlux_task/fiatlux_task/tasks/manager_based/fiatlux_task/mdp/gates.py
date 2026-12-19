@@ -47,6 +47,13 @@ class sustained(ManagerTermBase):
     first, so the episode has to *achieve* the goal rather than be spawned holding it. A duration
     alone cannot tell those apart: a robot that spawns inside the success region and never moves
     holds every conjunct indefinitely, and so clears any window you pick (issue #266).
+
+    ``linger_seconds`` (default 0: unchanged behaviour) delays the termination, not the decision.
+    Once the predicate has held for ``seconds`` the success is latched, and the term returns True
+    ``linger_seconds`` later whatever the predicate does in between. The episode, and so a recorded
+    demonstration, then carries on past the success frame for that long -- the robot settling on
+    the platform after a climb, for one. A fall in that window still ends the episode through the
+    fall terminations first, and is not a success.
     """
 
     def __init__(self, cfg: TerminationTermCfg, env: ManagerBasedRLEnv):
@@ -55,11 +62,14 @@ class sustained(ManagerTermBase):
         # Latched per episode: has this env ever seen the predicate false? Reset with the episode,
         # never mid-episode -- once a goal has genuinely been approached it stays approached.
         self._armed = torch.zeros(env.num_envs, dtype=torch.bool, device=env.device)
+        # steps since the success was first decided (linger_seconds); -1 = not yet
+        self._latched = torch.full((env.num_envs,), -1, dtype=torch.long, device=env.device)
 
     def reset(self, env_ids: Sequence[int] | None = None) -> None:
         idx = slice(None) if env_ids is None else env_ids
         self._held[idx] = 0
         self._armed[idx] = False
+        self._latched[idx] = -1
 
     def __call__(
         self,
@@ -68,12 +78,21 @@ class sustained(ManagerTermBase):
         seconds: float,
         predicate_params: dict | None = None,
         require_transition: bool = False,
+        linger_seconds: float = 0.0,
     ) -> torch.Tensor:
         now = predicate_fn(env, **(predicate_params or {}))
         self._armed |= ~now
         self._held = torch.where(now, self._held + 1, torch.zeros_like(self._held))
-        fired = self._held >= max(1, round(seconds / env.step_dt))
-        return fired & self._armed if require_transition else fired
+        passed = self._held >= max(1, round(seconds / env.step_dt))
+        if require_transition:
+            passed = passed & self._armed
+        if linger_seconds <= 0.0:
+            return passed
+        # steps since the success was first decided; -1 = not yet
+        self._latched = torch.where(
+            self._latched >= 0, self._latched + 1, torch.where(passed, torch.zeros_like(self._latched), self._latched)
+        )
+        return self._latched >= round(linger_seconds / env.step_dt)
 
 
 def success_term_fired(env: ManagerBasedRLEnv, term_name: str = "success") -> torch.Tensor:

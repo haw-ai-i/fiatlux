@@ -39,7 +39,12 @@ from isaaclab.managers import TerminationTermCfg as DoneTerm
 from isaaclab.utils import configclass
 from isaaclab.utils.noise import AdditiveUniformNoiseCfg as Unoise
 
-from fiatlux_task.robots.g1 import G1_FINGER_JOINT_PATTERNS, G1_WAIST_JOINT_PATTERNS
+from fiatlux_task.robots.g1 import (
+    G1_FINGER_JOINT_PATTERNS,
+    G1_WAIST_JOINT_PATTERNS,
+    add_foot_sole,
+    fix_sensor_frame_mass,
+)
 
 from . import mdp
 from .scene_cfg import ROOM_ENV_SPACING, SUBTASK_EPISODE_LENGTH_S, G1ReplaceSceneCfg
@@ -62,6 +67,11 @@ ARRIVAL_STEP_SIDE_MARGIN = 0.10  # m
 # scores the leg, which is how a take passed on a single step at its very end. Now carried by
 # every arrival gate -- S05, S07 and S09 (#259, #267).
 ARRIVAL_SUSTAIN_SECONDS = 0.5
+# Every subtask's episode runs on this long after its success gate is satisfied, so a recorded
+# episode shows the settled end state instead of stopping on the success frame (the decision is
+# latched; see ``mdp.sustained``). A failure termination in that time still ends the episode
+# first, and it is then not a success.
+SUCCESS_LINGER_SECONDS = 2.0
 
 
 @configclass
@@ -271,12 +281,27 @@ class SubtaskEnvCfg(ManagerBasedRLEnvCfg):
 
     def __post_init__(self) -> None:
         super().__post_init__()
+        # One robot body for all twelve subtasks (see robots/g1.py): the flat foot sole in place of
+        # four corner spheres, and the four massless sensor frames at 1 g instead of PhysX's default
+        # 1 kg each (38.4 -> 34.4 kg), since 2026-11-25. Both are idempotent.
+        add_foot_sole(self)
+        fix_sensor_frame_mass(self)
         if self.success_predicate is None:
             raise ValueError(f"{type(self).__name__} must set success_predicate")
         # Only the termination carries the gate. success_bonus reads its result (see mdp/gates.py),
         # so there is one definition of success even when the gate is stateful.
-        self.terminations.success.func = self.success_predicate
-        self.terminations.success.params = dict(self.success_params or {})
+        predicate, params = self.success_predicate, dict(self.success_params or {})
+        if SUCCESS_LINGER_SECONDS > 0.0:
+            # The linger lives in ``sustained``. A stateless gate is wrapped with a zero hold, which
+            # is one step: the same decision it made bare.
+            if predicate is not mdp.sustained:
+                predicate, params = (
+                    mdp.sustained,
+                    {"predicate_fn": predicate, "seconds": 0.0, "predicate_params": params},
+                )
+            params.setdefault("linger_seconds", SUCCESS_LINGER_SECONDS)
+        self.terminations.success.func = predicate
+        self.terminations.success.params = params
         # Partial credit reads the same gate, decomposed. A leaf whose gate is one opaque
         # predicate becomes a single conjunct, and its partial credit is then its success flag.
         self.rewards.gate_progress.params["predicates"] = mdp.conjuncts_of(self.success_predicate, self.success_params)

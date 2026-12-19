@@ -81,6 +81,19 @@ LADDER_SUCCESS_MAX_SPEED = 1.5  # m/s
 # How far below the tread a stance may leave the pelvis, and the pelvis height that reads as
 # back on the floor.
 LADDER_TOP_HEIGHT_SLACK = 0.15  # m
+
+# A climb is done with both feet standing on the platform, not when the pelvis first passes the
+# height bound (which happens mid-step, one foot still in the air). An ankle on the platform
+# sits about 1 cm above the ladder's top point, one on the tread below is 0.2 m under it, and the
+# last foot up hovers 7 cm over it before landing; a swinging foot moves at 1 m/s and more.
+LADDER_TOP_FOOT_TOLERANCE = 0.06  # m, either side of the top point
+LADDER_TOP_FOOT_MAX_SPEED = 0.2  # m/s
+LADDER_TOP_SUSTAIN_SECONDS = 2.0  # s
+# A climbing robot's last step can land a little short. A heel up to 2.5 cm past the platform's open
+# edge is accepted as arrived, provided the stance is then held for the sustain above; further out
+# is one weight shift from stepping back into air. 2.5 cm, not 2: the climb expert's final right
+# heel settles at 20-21 mm, so a 2 cm line flickers and the 2 s hold never completes.
+LADDER_TOP_HEEL_OVERHANG = 0.025  # m past the open edge
 LADDER_FLOOR_STANCE_HEIGHT = CLIMB_ROBOT_POSITION[2] + 0.15  # m
 
 # Offset along the ladder's step-facing direction from its root, rotated onto the sampled yaw.
@@ -110,6 +123,29 @@ def stand_robot_at_ladder_base(scene: G1ReplaceSceneCfg) -> None:
 ON_LADDER_RESET_JITTER_M = 0.02
 ON_LADDER_RESET_JITTER_RAD = 0.05
 ON_LADDER_JOINT_JITTER_RAD = 0.02
+
+
+# On the platform the root may be drawn back from the nominal stance but not forward of it. The
+# ladder's top frame stands at hip height and narrows toward the front. Over 80 S12 resets on two
+# layouts (scripts/verify_on_ladder_spawn.py) 20 started with the hip links inside the frame --
+# 15-20 kN on the first step, no weight on the feet -- and every one of those was drawn more than
+# 6 mm forward of nominal. The range keeps its 20 mm of depth; all of it is behind nominal.
+ON_LADDER_TOP_RESET_FORWARD_M = (-ON_LADDER_RESET_JITTER_M, 0.0)
+
+
+def jitter_on_ladder_top_in_stance_frame(events: SubtaskEventCfg) -> None:
+    """Draw the on-platform reset jitter in the stance's own frame, never forward of nominal.
+
+    For the subtasks ``stand_robot_on_ladder_top`` stages. The tier's world-axis square
+    (``BalanceSubtaskCfg``) cannot express "not forward", because which world axis is forward
+    follows the layout.
+    """
+    events.reset_robot_root.func = mdp.reset_root_state_uniform_in_root_frame
+    events.reset_robot_root.params["pose_range"] = {
+        "x": ON_LADDER_TOP_RESET_FORWARD_M,
+        "y": (-ON_LADDER_RESET_JITTER_M, ON_LADDER_RESET_JITTER_M),
+        "yaw": (-ON_LADDER_RESET_JITTER_RAD, ON_LADDER_RESET_JITTER_RAD),
+    }
 
 
 def stand_robot_on_ladder_top(scene: G1ReplaceSceneCfg) -> None:
@@ -230,4 +266,5 @@ class DescendSubtaskCfg(BalanceSubtaskCfg):
     def __post_init__(self) -> None:
         super().__post_init__()
         stand_robot_on_ladder_top(self.scene)
+        jitter_on_ladder_top_in_stance_frame(self.events)
         add_ladder_contact_sensor(self.scene, self.ladder_contact_bodies)
