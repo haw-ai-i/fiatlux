@@ -156,6 +156,13 @@ def _has_open_mesh(stage):
 # models with these suffixes, or splits sublayers under different names (not skipped -> re-authored).
 PRIMARY_SKIP = ("_base", "_inst", "_inst_base", "_collision", "_collision_rigid")
 
+# Designs whose shipped ``_collision.usd`` is kept as the dataset has it (SDF on every mesh), never
+# re-authored here. The task ladder: the climb experts (S02/S04/S10/S12) were validated on its shipped
+# SDF collider, and the convexDecomposition this script would route its open mesh to changes the
+# treads enough that the S02 expert falls after step 1 (measured 2026-12-18: 0/2 vs 2/2, rooms 0 and 1,
+# seed 0; the authored mass/inertia overlay alone changed nothing).
+KEEP_SHIPPED = ("AluminumStepLadder_D01_PR_NVD_01",)
+
 
 def _tmp_for(out):
     """Hidden sibling to author into before it replaces ``out``.
@@ -277,6 +284,9 @@ def main():
     total = ok = failed = 0
     for root in roots:
         for src in primary_usds(root):
+            if os.path.basename(src)[:-4] in KEEP_SHIPPED:
+                print(f"  [keep] {os.path.relpath(src, root)}  (shipped collider kept, see KEEP_SHIPPED)")
+                continue
             total += 1
             try:
                 out, nm, info = author(src)

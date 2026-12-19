@@ -141,8 +141,7 @@ else
     echo "(skip scene dressing — pass --scene-dressing to include)"
 fi
 
-# Re-author the ladder colliders and their rigid overlays, in that order, BEFORE the platform box
-# below (the collision pass rewrites <name>_collision.usd, which would drop the box).
+# Re-author the ladder colliders and their rigid overlays, in that order.
 #
 # The dataset ships colliders authored as SDF. SDF is a signed distance field: its sign is the
 # inside/outside of a CLOSED surface, and 92 of the 98 collected designs are open meshes, so the
@@ -151,6 +150,13 @@ fi
 # design to convexDecomposition, which ignores topology; the 6 genuinely watertight designs keep
 # SDF. Doing it here rather than re-baking the dataset keeps the synced asset as the vendor
 # shipped it, and keeps a re-sync from silently reinstating the SDF colliders.
+#
+# EXCEPT the task ladder (AlumStep_D01): it keeps the dataset's SDF collider (KEEP_SHIPPED in
+# omniverse_ladder_collision.py). The climb experts (S02/S04/S10/S12) were validated on that collider;
+# the convexDecomposition one changes the treads enough that the S02 expert falls after step 1
+# (measured 2026-12-18: 0/2 vs 2/2). Its shipped file is fetched again on every run, so a copy an
+# earlier version of this script converted is restored. With SDF its platform tread collides as
+# rendered, so it no longer needs the box collider (omniverse_ladder_platform.py) the convex one did.
 LADDER_DIR="${TARGET_DIR}/omniverse_ladder"
 # The task ladder's real mass. Werner P400-4 catalogue net weight (24 lb); AlumStep_D01 matches
 # that ladder on all four defining dimensions. Keep in sync with LADDER_MASS_KG in scene_cfg.py --
@@ -159,6 +165,9 @@ LADDER_DIR="${TARGET_DIR}/omniverse_ladder"
 TASK_LADDER_COLLISION="${LADDER_DIR}/AlumStep_D/AluminumStepLadder_D01_PR_NVD_01_collision.usd"
 TASK_LADDER_MASS=10.9
 if [[ -d "$LADDER_DIR" ]]; then
+    echo "Restoring the task ladder's shipped SDF collider ..."
+    "${HF_DOWNLOAD[@]}" "omniverse_ladder/AlumStep_D/$(basename "$TASK_LADDER_COLLISION")" --force-download > /dev/null \
+        || echo "  WARNING: could not re-fetch $(basename "$TASK_LADDER_COLLISION"); a copy converted by an earlier run stays." >&2
     echo "Authoring ladder colliders (open meshes -> convex, watertight -> SDF) ..."
     if ! (cd "${TARGET_DIR}/.." \
             && uv run python scripts/omniverse/omniverse_ladder_collision.py "$LADDER_DIR" \
@@ -173,25 +182,6 @@ if [[ -d "$LADDER_DIR" ]]; then
         echo "    uv run python scripts/omniverse/omniverse_ladder_rigid.py $LADDER_DIR" >&2
         echo "    uv run python scripts/omniverse/omniverse_ladder_rigid.py \\" >&2
         echo "        $TASK_LADDER_COLLISION --mass $TASK_LADDER_MASS" >&2
-    fi
-fi
-
-# The step ladder's standing platform exists in its render mesh but not in its collider: the
-# collision overlay's convexDecomposition leaves open air where the tread is, and a robot placed
-# on it falls through the ladder. Author the box collider that fixes it here rather than baking
-# it into the dataset, so the synced asset stays as the vendor shipped it. Idempotent -- the
-# script replaces its own prim on every run.
-LADDER_COLLISION_USD="${TARGET_DIR}/omniverse_ladder/AlumStep_D/AluminumStepLadder_D01_PR_NVD_01_collision.usd"
-PLATFORM_ARGS=(--centre 0 10 116 --half-extent 24 20 2)
-if [[ -f "$LADDER_COLLISION_USD" ]]; then
-    echo "Authoring the step ladder's platform collider ..."
-    if ! (cd "${TARGET_DIR}/.." && uv run python scripts/omniverse/omniverse_ladder_platform.py \
-            "$LADDER_COLLISION_USD" "${PLATFORM_ARGS[@]}"); then
-        echo "  WARNING: could not author the platform collider. Until it is, the at-height" >&2
-        echo "  subtasks (S02-S04, S10-S12) drop the robot straight through the ladder." >&2
-        echo "  Re-run by hand from the repo root:" >&2
-        echo "    uv run python scripts/omniverse/omniverse_ladder_platform.py \\" >&2
-        echo "        $LADDER_COLLISION_USD ${PLATFORM_ARGS[*]}" >&2
     fi
 fi
 
